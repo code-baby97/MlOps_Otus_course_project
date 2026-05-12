@@ -1,0 +1,124 @@
+name: CI/CD — Telco Churn Serving
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "serving/**"
+      - "tests/**"
+      - "k8s/**"
+      - ".github/workflows/ci-cd.yml"
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: cr.yandex
+  IMAGE_NAME: cr.yandex/${{ secrets.YC_REGISTRY_ID }}/telco-churn-serving
+
+jobs:
+  test:
+    name: Unit & Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r serving/requirements.txt
+          pip install pytest pytest-cov httpx
+
+      - name: Run tests
+        env:
+          MLFLOW_TRACKING_URI: "http://localhost:5000"
+          AWS_ACCESS_KEY_ID: "test"
+          AWS_SECRET_ACCESS_KEY: "test"
+        run: |
+          pytest tests/ -v \
+            --cov=serving \
+            --cov-report=term-missing \
+            --cov-fail-under=60
+
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    outputs:
+      image_tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to Yandex Container Registry
+        run: |
+          echo "${{ secrets.YC_SA_JSON_KEY }}" | \
+          docker login --username json_key --password-stdin ${{ env.REGISTRY }}
+
+      - name: Extract model version tag
+        id: version
+        run: echo "tag=$(date +'%Y%m%d')-${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f serving/Dockerfile \
+            -t ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.tag }} \
+            -t ${{ env.IMAGE_NAME }}:latest \
+            .
+
+      - name: Push to Yandex Container Registry
+        run: |
+          docker push ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.tag }}
+          docker push ${{ env.IMAGE_NAME }}:latest
+
+      - name: Summary
+        run: |
+          echo "### Docker Image Published" >> "$GITHUB_STEP_SUMMARY"
+          echo "Image: \`${{ env.IMAGE_NAME }}:${{ steps.version.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to Kubernetes
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v3
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+
+      - name: Apply Kubernetes manifests (namespace, config, hpa, service, deployment)
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/configmap.yaml || true
+          kubectl apply -f k8s/service.yaml
+          kubectl apply -f k8s/hpa.yaml
+          kubectl apply -f k8s/deployment.yaml
+
+      - name: Rolling update deployment
+        run: |
+          kubectl set image deployment/churn-serving \
+            churn-serving=${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }} \
+            -n telco-churn
+          kubectl rollout status deployment/churn-serving -n telco-churn --timeout=180s
+
+      - name: Verify rollout
+        run: |
+          kubectl get pods -n telco-churn -l app=churn-serving
+
+
+

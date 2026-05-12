@@ -1,0 +1,32 @@
+[project]
+name = "mlops-otus-course-project"
+version = "0.1.0"
+description = "mlops-otus-course-project"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "apache-airflow>=3.0.6",
+    "awscli>=1.44.87",
+    "boto3>=1.42.97",
+    "feast>=0.1.2.post1",
+    "imbalanced-learn>=0.12.4",
+    "lightgbm>=4.6.0",
+    "matplotlib>=3.9.4",
+    "mlflow==2.12.2",
+    "numpy>=1.26.4",
+    "pandas>=2.3.3",
+    "pyarrow>=21.0.0",
+    "scikit-learn>=1.6.1",
+    "scipy>=1.13.1",
+    "xgboost>=2.1.4",
+    "protobuf==3.20.3",
+    "setuptools<81",
+    "pydantic==2.7.1",
+    "fastapi==0.111.0",
+    "logging==0.4.9.6",
+    "uvicorn==0.29.0",
+    "protobuf==3.20.3",
+    "prometheus-client==0.20.0",
+    "pytest==9.0.3",
+    "prometheus_fastapi_instrumentator==7.1.0",
+]

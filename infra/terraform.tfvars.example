@@ -1,0 +1,20 @@
+yc_token     = ""
+yc_cloud_id  = ""
+yc_folder_id = ""
+yc_zone      = "ru-central1-a"
+
+yc_bucket_name = ""
+
+mlflow_vm_name       = "mlflow-server"
+mlflow_vm_cores      = 2
+mlflow_vm_memory_gb  = 4
+mlflow_vm_disk_gb    = 30
+
+ssh_public_key_path = ""
+
+yc_network_name = ""
+yc_subnet_name  = ""
+yc_subnet_range  = ""
+
+yc_service_account_name = ""
+
